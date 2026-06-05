@@ -1,0 +1,17 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.venv/
+venv/
+env/
+
+# Environment secrets — NEVER commit these
+.env
+.env.*
+!.env.template
+
+# IDE
+.vscode/
+.idea/
