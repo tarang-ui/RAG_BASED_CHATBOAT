@@ -1,0 +1,12 @@
+__pycache__/
+*.py[cod]
+*.pyo
+*.log
+.git/
+.gitignore
+*.md
+.pytest_cache/
+.mypy_cache/
+.venv/
+venv/
+pyrightconfig.json

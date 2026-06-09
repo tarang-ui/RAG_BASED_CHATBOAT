@@ -1,0 +1,94 @@
+services:
+  # ── FastAPI Backend ──────────────────────────────────────────────────────────
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: rag_backend
+    restart: unless-stopped
+
+    # ── Port Bindings ──────────────────────────────────────────────────────────
+    ports:
+      - "8000:8000"          # FastAPI — host:container
+
+    # ── Environment ───────────────────────────────────────────────────────────
+    env_file:
+      - ./backend/.env       # loads GROQ_API_KEY from the .env file
+    environment:
+      # Cache dir for sentence-transformers model downloads
+      - TRANSFORMERS_CACHE=/app/.cache/huggingface
+      - HF_HOME=/app/.cache/huggingface
+
+    # ── Volume Bindings ───────────────────────────────────────────────────────
+    volumes:
+      # Persist sentence-transformers / HuggingFace model weights across restarts
+      # (avoids re-downloading ~90 MB on every `docker-compose up`)
+      - hf_model_cache:/app/.cache/huggingface
+      # Persist uploaded temp files during the container's lifetime
+      - backend_uploads:/tmp/uploads
+
+    networks:
+      - rag_network
+
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 30s
+      timeout: 10s
+      start_period: 20s
+      retries: 3
+
+  # ── Streamlit Frontend ───────────────────────────────────────────────────────
+  frontend:
+    build:
+      context: ./streamlit_app
+      dockerfile: Dockerfile
+    container_name: rag_frontend
+    restart: unless-stopped
+
+    # ── Port Bindings ──────────────────────────────────────────────────────────
+    ports:
+      - "8501:8501"          # Streamlit UI — host:container
+
+    # ── Environment ───────────────────────────────────────────────────────────
+    environment:
+      # Tell the frontend where the backend lives (via Docker internal network)
+      - BACKEND_URL=http://backend:8000
+
+    # ── Volume Bindings ───────────────────────────────────────────────────────
+    volumes:
+      # Persist Streamlit's browser cache & session data
+      - streamlit_cache:/app/.streamlit
+
+    networks:
+      - rag_network
+
+    depends_on:
+      backend:
+        condition: service_healthy
+
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8501/_stcore/health')"]
+      interval: 30s
+      timeout: 10s
+      start_period: 20s
+      retries: 3
+
+# ── Named Volumes ─────────────────────────────────────────────────────────────
+volumes:
+  hf_model_cache:
+    # Stores downloaded sentence-transformers / HuggingFace model weights
+    # (~90 MB for all-MiniLM-L6-v2). Survives container rebuilds.
+    driver: local
+
+  backend_uploads:
+    # Staging area for uploaded files while the backend processes them
+    driver: local
+
+  streamlit_cache:
+    # Streamlit UI session & browser cache
+    driver: local
+
+# ── Shared Network ────────────────────────────────────────────────────────────
+networks:
+  rag_network:
+    driver: bridge

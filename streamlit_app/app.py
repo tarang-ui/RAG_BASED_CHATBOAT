@@ -3,6 +3,7 @@ FileAI Assistant — Streamlit Frontend
 A beautiful RAG-based document chatbot interface powered by the FastAPI backend.
 """
 
+import os
 import streamlit as st  # type: ignore[import-untyped]
 import requests  # type: ignore[import-untyped]
 import json
@@ -22,7 +23,7 @@ st.set_page_config(
 )
 
 # ── Constants ─────────────────────────────────────────────────────────────────
-API_BASE = "http://localhost:8000"
+API_BASE = os.environ.get("BACKEND_URL", "http://localhost:8000")
 ALLOWED_EXTENSIONS = [".pdf", ".txt", ".docx", ".doc", ".csv", ".xlsx", ".xls", ".md"]
 SAMPLE_QUESTIONS = [
     "📄 What is the main topic of this document?",
@@ -467,7 +468,7 @@ def api_delete_file(file_id: str):
 
 def api_chat_stream(question: str, file_ids: list):
     """Generator that yields (token_text | None-for-done | error_str)."""
-    payload = {"question": question}
+    payload: dict[str, object] = {"question": question}
     if file_ids:
         payload["file_ids"] = file_ids
 
@@ -769,14 +770,14 @@ if st.session_state.pending_question:
 # ── Handle Send ───────────────────────────────────────────────────────────────
 trigger = send_clicked or (question and st.session_state.get("_enter_pressed"))
 
-if send_clicked and question.strip():
+if send_clicked and (question or "").strip():
     if not st.session_state.uploaded_files:
         st.warning("⚠️  Please upload at least one document first.")
     elif not is_online:
         st.error("❌  Backend is offline. Start the FastAPI server and refresh.")
     else:
         # Add user message
-        st.session_state.messages.append({"role": "user", "content": question.strip()})
+        st.session_state.messages.append({"role": "user", "content": (question or "").strip()})
 
         # Stream assistant response
         file_ids = list(st.session_state.selected_file_ids) if st.session_state.selected_file_ids else []
@@ -796,7 +797,7 @@ if send_clicked and question.strip():
         full_response = ""
         had_error = False
 
-        for event_type, content in api_chat_stream(question.strip(), file_ids):
+        for event_type, content in api_chat_stream((question or "").strip(), file_ids):
             if event_type == "token":
                 full_response += content
                 answer_body, source_line = parse_answer_source(full_response)
